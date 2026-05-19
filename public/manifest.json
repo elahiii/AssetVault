@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "AssetVault",
+  "version": "1.0.0",
+  "description": "Store, organize, search, and download your personal digital assets locally.",
+  "permissions": ["storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AssetVault"
+  }
+}
