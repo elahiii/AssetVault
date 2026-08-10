@@ -5,7 +5,7 @@ import CategoryFilter from './CategoryFilter'
 import AssetCard from './AssetCard'
 import AssetListItem from './AssetListItem'
 import EmptyState from './EmptyState'
-import { IconGrid, IconList, IconPhoto, IconFile } from './Icons'
+import { IconGrid, IconList, IconPhoto, IconFile, IconGlobe, IconNote } from './Icons'
 import { isImage, formatSize } from '../utils/fileUtils'
 
 const SORT_OPTIONS = [
@@ -15,7 +15,10 @@ const SORT_OPTIONS = [
   { value: 'size',   label: 'Largest' },
 ]
 
-export default function Dashboard({ assets, loading, onUpload, onDelete, onToggleFavorite, onDownload, onOpenInTab }) {
+export default function Dashboard({
+  assets, loading, onUpload, onAddLink, onAddNote,
+  onDelete, onToggleFavorite, onDownload, onOpenInTab, onCopy, onEdit,
+}) {
   const [search, setSearch]     = useState('')
   const [category, setCategory] = useState('all')
   const [sort, setSort]         = useState('newest')
@@ -24,15 +27,23 @@ export default function Dashboard({ assets, loading, onUpload, onDelete, onToggl
   const filtered = useMemo(() => {
     let result = [...assets]
     if (category === 'favorites') result = result.filter(a => a.favorite)
+    else if (category === 'links') result = result.filter(a => a.kind === 'link')
+    else if (category === 'notes') result = result.filter(a => a.kind === 'note')
     else if (category !== 'all') result = result.filter(a => a.category === category)
+
     if (search.trim()) {
       const q = search.toLowerCase()
-      result = result.filter(a => a.name.toLowerCase().includes(q))
+      result = result.filter(a =>
+        a.name.toLowerCase().includes(q) ||
+        (a.kind === 'link' && (a.url || '').toLowerCase().includes(q)) ||
+        (a.kind === 'note' && (a.content || '').toLowerCase().includes(q))
+      )
     }
+
     if (sort === 'newest') result.sort((a, b) => b.uploadDate - a.uploadDate)
     else if (sort === 'oldest') result.sort((a, b) => a.uploadDate - b.uploadDate)
     else if (sort === 'name') result.sort((a, b) => a.name.localeCompare(b.name))
-    else if (sort === 'size') result.sort((a, b) => b.fileSize - a.fileSize)
+    else if (sort === 'size') result.sort((a, b) => (b.fileSize || 0) - (a.fileSize || 0))
     return result
   }, [assets, category, search, sort])
 
@@ -43,20 +54,20 @@ export default function Dashboard({ assets, loading, onUpload, onDelete, onToggl
 
   const showRecent = !loading && assets.length > 0 && !search && category === 'all'
 
-  const handlers = { onDelete, onToggleFavorite, onDownload, onOpenInTab }
+  const handlers = { onDelete, onToggleFavorite, onDownload, onOpenInTab, onCopy, onEdit }
 
   return (
     <div className="flex flex-col h-full">
-      <Header count={assets.length} onUpload={onUpload} />
+      <Header count={assets.length} onUpload={onUpload} onAddLink={onAddLink} onAddNote={onAddNote} />
 
       <div className="flex-1 overflow-y-auto">
-        {/* Recent uploads strip */}
+        {/* Recent strip */}
         {showRecent && (
           <div className="px-3 pt-3">
             <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-2">Recent</p>
             <div className="flex gap-2 overflow-x-auto scrollbar-none pb-1">
               {recent.map((a) => (
-                <RecentThumb key={a.id} asset={a} onDownload={onDownload} />
+                <RecentThumb key={a.id} asset={a} onDownload={onDownload} onOpenInTab={onOpenInTab} onCopy={onCopy} />
               ))}
             </div>
           </div>
@@ -81,7 +92,7 @@ export default function Dashboard({ assets, loading, onUpload, onDelete, onToggl
           {filtered.length > 0 && (
             <div className="flex items-center justify-between">
               <span className="text-[10px] text-slate-600">
-                {filtered.length} {filtered.length === 1 ? 'asset' : 'assets'}
+                {filtered.length} {filtered.length === 1 ? 'item' : 'items'}
               </span>
               <select
                 value={sort}
@@ -96,7 +107,7 @@ export default function Dashboard({ assets, loading, onUpload, onDelete, onToggl
           )}
         </div>
 
-        {/* Asset area */}
+        {/* Item area */}
         <div className="px-3 pb-4">
           {loading ? (
             <SkeletonGrid />
@@ -130,20 +141,36 @@ function ViewBtn({ active, onClick, children }) {
   )
 }
 
-function RecentThumb({ asset, onDownload }) {
-  const img = isImage(asset.fileType)
+function RecentThumb({ asset, onDownload, onOpenInTab, onCopy }) {
+  const kind = asset.kind || 'file'
+  const img = kind === 'file' && isImage(asset.fileType)
+
+  const action =
+    kind === 'link' ? () => onOpenInTab(asset.id)
+    : kind === 'note' ? () => onCopy(asset.id)
+    : () => onDownload(asset.id)
+
+  const title =
+    kind === 'link' ? `${asset.name} · open`
+    : kind === 'note' ? `${asset.name} · copy`
+    : `${asset.name} · ${formatSize(asset.fileSize)}`
+
   return (
     <button
-      onClick={() => onDownload(asset.id)}
-      title={`${asset.name} · ${formatSize(asset.fileSize)}`}
-      className="w-14 h-14 rounded-xl overflow-hidden bg-[#1a1a1a] border border-[#2a2a2a] hover:border-indigo-500/40 flex-shrink-0 flex items-center justify-center transition-all group"
+      onClick={action}
+      title={title}
+      className="w-14 h-14 rounded-xl overflow-hidden bg-[#1a1a1a] border border-[#2a2a2a] hover:border-indigo-500/40 flex-shrink-0 flex items-center justify-center transition-all"
     >
-      {img && asset.thumbnail ? (
+      {kind === 'link' ? (
+        <IconGlobe className="w-5 h-5 text-sky-400" />
+      ) : kind === 'note' ? (
+        <IconNote className="w-5 h-5 text-emerald-400" />
+      ) : img && asset.thumbnail ? (
         <img src={asset.thumbnail} alt="" className="w-full h-full object-cover" draggable={false} />
+      ) : img ? (
+        <IconPhoto className="w-5 h-5 text-slate-600" />
       ) : (
-        <div className="flex flex-col items-center gap-0.5">
-          {img ? <IconPhoto className="w-5 h-5 text-slate-600" /> : <IconFile className="w-5 h-5 text-slate-600" />}
-        </div>
+        <IconFile className="w-5 h-5 text-slate-600" />
       )}
     </button>
   )

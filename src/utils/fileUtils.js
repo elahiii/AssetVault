@@ -30,6 +30,17 @@ export function isImage(type) {
   return typeof type === 'string' && type.startsWith('image/')
 }
 
+// A file whose bytes are meaningful as plain text (so it can be copied to clipboard).
+export function isTextType(type) {
+  if (typeof type !== 'string') return false
+  return (
+    type.startsWith('text/') ||
+    type === 'application/json' ||
+    type === 'application/xml' ||
+    type === 'application/javascript'
+  )
+}
+
 export function getFileTypeLabel(type) {
   if (!type) return 'File'
   if (type.startsWith('image/')) return type.split('/')[1].toUpperCase()
@@ -99,3 +110,101 @@ export const ACCEPTED_TYPES = [
   '.md',
   '.prompt',
 ].join(',')
+
+/* ------------------------------------------------------------------ *
+ * Copy-to-clipboard
+ * ------------------------------------------------------------------ */
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = reject
+    img.src = src
+  })
+}
+
+// Re-encode any image asset to a PNG blob — the clipboard only reliably
+// accepts image/png, so we normalise before writing.
+async function imageAssetToPngBlob(asset) {
+  const blob = new Blob([asset.data], { type: asset.fileType })
+  const url = URL.createObjectURL(blob)
+  try {
+    const img = await loadImage(url)
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalWidth || img.width
+    canvas.height = img.naturalHeight || img.height
+    canvas.getContext('2d').drawImage(img, 0, 0)
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('encode failed'))), 'image/png')
+    )
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+}
+
+// Copy an item to the clipboard. Returns a short label describing what was
+// copied (used for the toast). Throws if the item can't be copied.
+export async function copyAssetToClipboard(asset) {
+  if (asset.kind === 'link') {
+    await navigator.clipboard.writeText(asset.url ?? '')
+    return 'Link copied'
+  }
+  if (asset.kind === 'note') {
+    await navigator.clipboard.writeText(asset.content ?? '')
+    return 'Note copied'
+  }
+  // Files
+  if (isImage(asset.fileType)) {
+    const png = await imageAssetToPngBlob(asset)
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+    return 'Image copied'
+  }
+  if (isTextType(asset.fileType)) {
+    const text = new TextDecoder().decode(asset.data)
+    await navigator.clipboard.writeText(text)
+    return 'Text copied'
+  }
+  throw new Error('This file type cannot be copied')
+}
+
+// Whether an item exposes a "copy" action at all.
+export function canCopy(asset) {
+  if (!asset) return false
+  if (asset.kind === 'link' || asset.kind === 'note') return true
+  return isImage(asset.fileType) || isTextType(asset.fileType)
+}
+
+/* ------------------------------------------------------------------ *
+ * Links & notes
+ * ------------------------------------------------------------------ */
+
+// Normalise user-typed URLs (adds https:// when a scheme is missing).
+export function normalizeUrl(raw) {
+  const v = (raw ?? '').trim()
+  if (!v) return ''
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || v.startsWith('mailto:')) return v
+  return `https://${v}`
+}
+
+export function isValidUrl(raw) {
+  try {
+    new URL(normalizeUrl(raw))
+    return true
+  } catch {
+    return false
+  }
+}
+
+// A compact, display-friendly hostname for a link.
+export function hostnameOf(url) {
+  try {
+    return new URL(normalizeUrl(url)).hostname.replace(/^www\./, '')
+  } catch {
+    return url
+  }
+}
+
+export function bytesOfText(str) {
+  return new Blob([str ?? '']).size
+}

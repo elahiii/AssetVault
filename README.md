@@ -4,16 +4,21 @@ A minimal, fast Chrome Extension for storing and accessing personal digital asse
 
 ## Features
 
-- Upload images, logos, PDFs, ZIPs, text, and prompt files
+- Upload images, logos, PDFs, ZIPs, text, and prompt files — **multiple files at once**
+- **Save links** — store URLs, then copy or open them later
+- **Notepad** — save plain text or code snippets (with a monospace/code mode) and reuse them anytime
+- **Copy to clipboard** — copy images, text, notes, and links with one click
 - Predefined categories: Logos, Images, Prompts, Banners, Documents, Other
-- Instant search by filename
+- Dedicated Links and Notes filters, plus Starred
+- Instant search by name (also searches note contents and link URLs)
 - Filter by category with live counts
 - Grid and list view toggle
 - Sort by newest, oldest, name, or size
 - One-click download
-- Open files in a new tab
-- Star/favorite assets
-- Recent uploads strip
+- Open files or links in a new tab
+- Edit saved links and notes
+- Star/favorite items
+- Recent strip
 - Delete with confirmation
 - Toast notifications
 - Fully offline — all data stored in IndexedDB
@@ -52,18 +57,32 @@ Opens `http://localhost:5173/popup.html` for browser-based development with hot 
 src/
 ├── App.jsx                  # Root component, global state
 ├── components/
-│   ├── Dashboard.jsx        # Main view (search, filter, asset list)
-│   ├── UploadModal.jsx      # Upload flow with drag & drop
-│   ├── AssetCard.jsx        # Grid view card
-│   ├── AssetListItem.jsx    # List view row
-│   ├── CategoryFilter.jsx   # Category tab filter
+│   ├── Dashboard.jsx        # Main view (search, filter, item list)
+│   ├── UploadModal.jsx      # Multi-file upload flow with drag & drop
+│   ├── LinkModal.jsx        # Save / edit a URL
+│   ├── NoteModal.jsx        # Create / edit a text or code note
+│   ├── AssetCard.jsx        # Grid view card (files, links, notes)
+│   ├── AssetListItem.jsx    # List view row (files, links, notes)
+│   ├── CategoryFilter.jsx   # Category / Links / Notes tab filter
 │   ├── SearchBar.jsx        # Search input
 │   ├── EmptyState.jsx       # Empty / no-results state
 │   ├── ConfirmDialog.jsx    # Delete confirmation
 │   ├── ToastContainer.jsx   # Toast notifications
-│   ├── Header.jsx           # App header
+│   ├── Header.jsx           # App header with Add menu
 │   └── Icons.jsx            # SVG icon components
 └── utils/
-    ├── db.js                # IndexedDB wrapper (idb)
-    └── fileUtils.js         # File helpers, thumbnail generation
+    ├── db.js                # IndexedDB wrapper (idb), file/link/note records
+    └── fileUtils.js         # File/link/note helpers, thumbnails, clipboard copy
 ```
+
+`public/icons/` holds the extension icons (16/32/48/128), referenced from `public/manifest.json`.
+
+## Data model
+
+All items live in a single IndexedDB store, distinguished by a `kind` field:
+
+- `kind: 'file'` — uploaded files (image thumbnails, binary data)
+- `kind: 'link'` — a saved URL
+- `kind: 'note'` — text / code content
+
+Legacy records created before this field are migrated to `kind: 'file'` automatically on first open (DB version 2).

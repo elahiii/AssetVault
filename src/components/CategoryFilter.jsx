@@ -3,6 +3,8 @@ import { CATEGORIES } from '../utils/fileUtils'
 const ALL_TABS = [
   { id: 'all',       label: 'All' },
   { id: 'favorites', label: 'Starred' },
+  { id: 'links',     label: 'Links' },
+  { id: 'notes',     label: 'Notes' },
   ...CATEGORIES,
 ]
 
@@ -13,6 +15,8 @@ export default function CategoryFilter({ value, onChange, assets }) {
   }, {})
   counts.all = assets.length
   counts.favorites = assets.filter(a => a.favorite).length
+  counts.links = assets.filter(a => a.kind === 'link').length
+  counts.notes = assets.filter(a => a.kind === 'note').length
 
   return (
     <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
